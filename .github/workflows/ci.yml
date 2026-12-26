@@ -18,10 +18,12 @@ jobs:
       - run: dart format --output=none --set-exit-if-changed lib test example/lib example/test example/integration_test
       - run: flutter analyze --fatal-infos
       - run: flutter test -r expanded
+      - run: dart pub publish --dry-run
       - working-directory: example
         run: |
           flutter pub get
           flutter analyze --fatal-infos
+          flutter test -r expanded
           flutter build windows --debug
+          ./build/windows/x64/plugins/fluent_video_player/Debug/fluent_video_player_test.exe
           flutter build windows --release
-      - run: dart pub publish --dry-run
