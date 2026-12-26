@@ -18,7 +18,9 @@ jobs:
       - run: dart format --output=none --set-exit-if-changed lib test example/lib example/test example/integration_test
       - run: flutter analyze --fatal-infos
       - run: flutter test -r expanded
-      - run: dart pub publish --dry-run
+      - run: |
+          git checkout -- example/windows/flutter/
+          dart pub publish --dry-run
       - working-directory: example
         run: |
           flutter pub get
