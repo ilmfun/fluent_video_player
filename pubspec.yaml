@@ -1,0 +1,40 @@
+name: fluent_video_player
+description: >-
+  Native Windows implementation of the video_player plugin powered by Windows
+  Media Foundation (IMFMediaEngine) and Direct3D 11 hardware-accelerated
+  textures.
+version: 0.1.0
+repository: https://github.com/ilmfun/fluent_video_player
+issue_tracker: https://github.com/ilmfun/fluent_video_player/issues
+
+topics:
+  - video
+  - video-player
+  - windows
+  - media-foundation
+  - direct3d
+
+platforms:
+  windows:
+
+environment:
+  sdk: ^3.10.0
+  flutter: '>=3.38.0'
+
+flutter:
+  plugin:
+    implements: video_player
+    platforms:
+      windows:
+        dartPluginClass: FluentVideoPlayer
+        pluginClass: FluentVideoPlayerPluginCApi
+
+dependencies:
+  flutter:
+    sdk: flutter
+  video_player_platform_interface: ^6.9.0
+
+dev_dependencies:
+  flutter_lints: ^6.0.0
+  flutter_test:
+    sdk: flutter
