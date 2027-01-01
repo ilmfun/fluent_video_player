@@ -164,19 +164,23 @@ FluentVideoPlayerPlugin::~FluentVideoPlayerPlugin() {
     ui_tasks_.clear();
   }
 
-  DisposeAllPlayers();
+  // Destroy the hidden message window before tearing down Media Foundation
+  // players so STA message pumping inside IMFMediaEngine::Shutdown() can
+  // never re-enter DrainUiTasks() after teardown starts.
+  DestroyMessageWindow();
+
+  // During FlutterWindowsEngine shutdown (FlutterDesktopViewControllerDestroy),
+  // the engine has already torn down its BinaryMessenger and TextureRegistrar
+  // before destroying registered plugins. Do not call SetMethodCallHandler(nullptr)
+  // or TextureRegistrar::UnregisterTexture() from the plugin destructor.
+  DisposeAllPlayers(/*unregister_textures=*/false);
 
   if (display_sleep_prevented_) {
     ::SetThreadExecutionState(ES_CONTINUOUS);
     display_sleep_prevented_ = false;
   }
 
-  if (channel_) {
-    channel_->SetMethodCallHandler(nullptr);
-    channel_.reset();
-  }
-
-  DestroyMessageWindow();
+  channel_.reset();
 
   if (graphics_adapter_ != nullptr) {
     graphics_adapter_->Release();
@@ -264,7 +268,7 @@ LRESULT CALLBACK FluentVideoPlayerPlugin::MessageWndProc(HWND hwnd,
   return ::DefWindowProcW(hwnd, msg, wparam, lparam);
 }
 
-void FluentVideoPlayerPlugin::DisposeAllPlayers() {
+void FluentVideoPlayerPlugin::DisposeAllPlayers(bool unregister_textures) {
   std::unordered_map<int64_t, std::shared_ptr<MediaEnginePlayer>> local;
   {
     std::lock_guard<std::mutex> lock(players_mutex_);
@@ -272,7 +276,7 @@ void FluentVideoPlayerPlugin::DisposeAllPlayers() {
   }
   for (auto& kv : local) {
     if (kv.second) {
-      kv.second->Dispose();
+      kv.second->Dispose(unregister_textures);
     }
   }
   UpdateDisplaySleepLockOnUiThread();

@@ -1,3 +1,8 @@
+## 0.1.1
+
+- Fixed a fatal Windows shutdown access violation (`EXCEPTION_ACCESS_VIOLATION_READ / 0x1e8` in `FlutterDesktopMessengerSetCallback`) during `FlutterDesktopViewControllerDestroy` caused by `~FluentVideoPlayerPlugin()` invoking `MethodChannel::SetMethodCallHandler(nullptr)` after `FlutterWindowsEngine` had already torn down its messenger.
+- Skipped `TextureRegistrar::UnregisterTexture()` during plugin destructor teardown (preserving texture unregistration for runtime `dispose` and hot-restart `init`) and destroyed the hidden message window before Media Foundation player shutdown to prevent COM STA re-entrancy.
+
 ## 0.1.0
 
 - Initial release of `fluent_video_player`, a native Windows federated implementation of Flutter's `video_player` plugin powered by Windows Media Foundation (`IMFMediaEngine` / `IMFMediaEngineEx`) and Direct3D 11 GPU textures.

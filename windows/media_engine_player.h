@@ -79,7 +79,7 @@ class MediaEnginePlayer
   bool Initialize(const MediaSourceSpec& spec,
                   std::string* error_code_out,
                   std::string* error_message_out);
-  void Dispose();
+  void Dispose(bool unregister_texture = true);
 
   void Play();
   void Pause();

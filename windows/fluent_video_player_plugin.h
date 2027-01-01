@@ -49,7 +49,7 @@ class FluentVideoPlayerPlugin final : public flutter::Plugin {
       const flutter::MethodCall<flutter::EncodableValue>& call,
       std::unique_ptr<flutter::MethodResult<flutter::EncodableValue>> result);
 
-  void DisposeAllPlayers();
+  void DisposeAllPlayers(bool unregister_textures = true);
   void EmitEventOnUiThread(int64_t player_id,
                            const std::string& event_name,
                            flutter::EncodableMap payload);

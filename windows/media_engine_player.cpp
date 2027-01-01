@@ -666,7 +666,7 @@ bool MediaEnginePlayer::Initialize(const MediaSourceSpec& spec,
   return true;
 }
 
-void MediaEnginePlayer::Dispose() {
+void MediaEnginePlayer::Dispose(bool unregister_texture) {
   if (disposed_.exchange(true)) {
     return;
   }
@@ -724,7 +724,7 @@ void MediaEnginePlayer::Dispose() {
 
   notify_.Reset();
 
-  if (texture_registrar_ != nullptr && texture_id_ >= 0) {
+  if (unregister_texture && texture_registrar_ != nullptr && texture_id_ >= 0) {
     const int64_t tid = texture_id_;
     texture_id_ = -1;
     // Keep TextureVariant alive until Flutter's raster thread finishes
@@ -735,6 +735,7 @@ void MediaEnginePlayer::Dispose() {
           variant.reset();
         });
   } else {
+    texture_id_ = -1;
     texture_variant_.reset();
   }
 }
