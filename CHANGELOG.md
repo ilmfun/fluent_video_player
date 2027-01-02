@@ -1,3 +1,8 @@
+## 0.1.2
+
+- Registered a `PluginRegistrarWindows` top-level `WindowProc` delegate to stop and join active `MediaEnginePlayer` render threads and shut down `IMFMediaEngine` instances early on `WM_DESTROY` while `TextureRegistrar` and `BinaryMessenger` are still alive, eliminating a shutdown race when closing a window during active video playback.
+- Made plugin teardown idempotent (retaining the safe destructor fallback when `FlutterDesktopViewControllerDestroy` runs without `WM_DESTROY`) and guarded incoming method calls after teardown begins.
+
 ## 0.1.1
 
 - Fixed a fatal Windows shutdown access violation (`EXCEPTION_ACCESS_VIOLATION_READ / 0x1e8` in `FlutterDesktopMessengerSetCallback`) during `FlutterDesktopViewControllerDestroy` caused by `~FluentVideoPlayerPlugin()` invoking `MethodChannel::SetMethodCallHandler(nullptr)` after `FlutterWindowsEngine` had already torn down its messenger.

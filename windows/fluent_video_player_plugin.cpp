@@ -127,6 +127,17 @@ void FluentVideoPlayerPlugin::RegisterWithRegistrar(
   if (adapter != nullptr) {
     adapter->Release();
   }
+  auto* plugin_raw = plugin.get();
+  auto alive_token = plugin->alive_token();
+  registrar->RegisterTopLevelWindowProcDelegate(
+      [plugin_raw, alive_token = std::move(alive_token)](
+          HWND hwnd, UINT message, WPARAM wparam,
+          LPARAM lparam) -> std::optional<LRESULT> {
+        if (!alive_token || !alive_token->load(std::memory_order_acquire)) {
+          return std::nullopt;
+        }
+        return plugin_raw->HandleWindowMessage(hwnd, message, wparam, lparam);
+      });
   registrar->AddPlugin(std::move(plugin));
 }
 
@@ -157,7 +168,23 @@ FluentVideoPlayerPlugin::FluentVideoPlayerPlugin(
   }
 }
 
-FluentVideoPlayerPlugin::~FluentVideoPlayerPlugin() {
+std::optional<LRESULT> FluentVideoPlayerPlugin::HandleWindowMessage(
+    HWND /*hwnd*/,
+    UINT message,
+    WPARAM /*wparam*/,
+    LPARAM /*lparam*/) {
+  if (message == WM_DESTROY) {
+    ShutdownPlayersAndWindow();
+  }
+  // Always pass WM_DESTROY through to Flutter and other plugins.
+  return std::nullopt;
+}
+
+void FluentVideoPlayerPlugin::ShutdownPlayersAndWindow() {
+  if (shutting_down_.exchange(true)) {
+    return;
+  }
+
   {
     std::lock_guard<std::mutex> lock(ui_tasks_mutex_);
     ui_detached_ = true;
@@ -169,17 +196,31 @@ FluentVideoPlayerPlugin::~FluentVideoPlayerPlugin() {
   // never re-enter DrainUiTasks() after teardown starts.
   DestroyMessageWindow();
 
-  // During FlutterWindowsEngine shutdown (FlutterDesktopViewControllerDestroy),
-  // the engine has already torn down its BinaryMessenger and TextureRegistrar
-  // before destroying registered plugins. Do not call SetMethodCallHandler(nullptr)
-  // or TextureRegistrar::UnregisterTexture() from the plugin destructor.
+  // Stop and join all background MediaEnginePlayer render threads and shut down
+  // IMFMediaEngine instances before FlutterDesktopViewControllerDestroy tears
+  // down BinaryMessenger and TextureRegistrar. Skip UnregisterTexture() since
+  // the host view/engine is shutting down.
   DisposeAllPlayers(/*unregister_textures=*/false);
 
   if (display_sleep_prevented_) {
     ::SetThreadExecutionState(ES_CONTINUOUS);
     display_sleep_prevented_ = false;
   }
+}
 
+FluentVideoPlayerPlugin::~FluentVideoPlayerPlugin() {
+  if (alive_token_) {
+    alive_token_->store(false, std::memory_order_release);
+  }
+
+  // Idempotent fallback if the host tears down FlutterDesktopViewController
+  // directly without dispatching WM_DESTROY through HandleTopLevelWindowProc.
+  ShutdownPlayersAndWindow();
+
+  // During FlutterWindowsEngine shutdown (FlutterDesktopViewControllerDestroy),
+  // the engine has already torn down its BinaryMessenger before destroying
+  // registered plugins. Do not call SetMethodCallHandler(nullptr) or
+  // UnregisterTopLevelWindowProcDelegate() from the plugin destructor.
   channel_.reset();
 
   if (graphics_adapter_ != nullptr) {
@@ -327,6 +368,19 @@ void FluentVideoPlayerPlugin::HandleMethodCall(
     const flutter::MethodCall<flutter::EncodableValue>& call,
     std::unique_ptr<flutter::MethodResult<flutter::EncodableValue>> result) {
   const std::string& method = call.method_name();
+
+  if (shutting_down_.load()) {
+    if (method == "create") {
+      result->Error("PLUGIN_SHUTDOWN", "Video player plugin is shutting down");
+    } else if (method == "getPosition") {
+      result->Success(flutter::EncodableValue(static_cast<int64_t>(0)));
+    } else if (method == "getAudioTracks") {
+      result->Success(flutter::EncodableValue(flutter::EncodableList()));
+    } else {
+      result->Success(flutter::EncodableValue());
+    }
+    return;
+  }
 
   if (method == "init") {
     DisposeAllPlayers();

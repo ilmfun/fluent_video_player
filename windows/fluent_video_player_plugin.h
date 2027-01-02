@@ -11,11 +11,13 @@
 #include <flutter/method_channel.h>
 #include <flutter/plugin_registrar_windows.h>
 
+#include <atomic>
 #include <cstdint>
 #include <deque>
 #include <functional>
 #include <memory>
 #include <mutex>
+#include <optional>
 #include <string>
 #include <unordered_map>
 
@@ -34,6 +36,19 @@ class FluentVideoPlayerPlugin final : public flutter::Plugin {
 
   FluentVideoPlayerPlugin(const FluentVideoPlayerPlugin&) = delete;
   FluentVideoPlayerPlugin& operator=(const FluentVideoPlayerPlugin&) = delete;
+
+  // Handles top-level window messages forwarded by PluginRegistrarWindows so
+  // active Media Foundation render threads are stopped and joined on WM_DESTROY
+  // while TextureRegistrar and BinaryMessenger are still alive.
+  std::optional<LRESULT> HandleWindowMessage(HWND hwnd,
+                                             UINT message,
+                                             WPARAM wparam,
+                                             LPARAM lparam);
+  void ShutdownPlayersAndWindow();
+  bool is_shutting_down() const { return shutting_down_.load(); }
+  std::shared_ptr<std::atomic<bool>> alive_token() const {
+    return alive_token_;
+  }
 
  private:
   void CreateMessageWindow();
@@ -62,6 +77,10 @@ class FluentVideoPlayerPlugin final : public flutter::Plugin {
   bool mf_started_ = false;
   bool display_sleep_prevented_ = false;
   HWND msg_hwnd_ = nullptr;
+
+  std::atomic<bool> shutting_down_{false};
+  std::shared_ptr<std::atomic<bool>> alive_token_ =
+      std::make_shared<std::atomic<bool>>(true);
 
   std::mutex ui_tasks_mutex_;
   bool ui_detached_ = false;

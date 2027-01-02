@@ -5,10 +5,40 @@
 #include <mfapi.h>
 #include <wrl/client.h>
 
+#include "fluent_video_player_plugin.h"
 #include "winhttp_byte_stream.h"
 
 namespace fluent_video_player {
 namespace test {
+
+TEST(FluentVideoPlayerPluginTest, EarlyTeardownOnWmDestroyIsIdempotent) {
+  std::shared_ptr<std::atomic<bool>> alive_token;
+  {
+    FluentVideoPlayerPlugin plugin(/*messenger=*/nullptr,
+                                   /*texture_registrar=*/nullptr,
+                                   /*graphics_adapter=*/nullptr);
+    alive_token = plugin.alive_token();
+    ASSERT_NE(alive_token, nullptr);
+    EXPECT_TRUE(alive_token->load());
+    EXPECT_FALSE(plugin.is_shutting_down());
+
+    // Non-destroy window messages must pass through untouched.
+    EXPECT_FALSE(
+        plugin.HandleWindowMessage(nullptr, WM_SIZE, 0, 0).has_value());
+    EXPECT_FALSE(plugin.is_shutting_down());
+
+    // WM_DESTROY triggers early teardown and still returns std::nullopt so
+    // Flutter and other plugins receive WM_DESTROY normally.
+    EXPECT_FALSE(
+        plugin.HandleWindowMessage(nullptr, WM_DESTROY, 0, 0).has_value());
+    EXPECT_TRUE(plugin.is_shutting_down());
+
+    // Repeated shutdown calls must be safe no-ops.
+    plugin.ShutdownPlayersAndWindow();
+    EXPECT_TRUE(plugin.is_shutting_down());
+  }
+  EXPECT_FALSE(alive_token->load());
+}
 
 TEST(WinHttpByteStreamTest, RejectsInvalidScheme) {
   ASSERT_TRUE(SUCCEEDED(::MFStartup(MF_VERSION, MFSTARTUP_FULL)));
